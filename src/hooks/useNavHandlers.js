@@ -219,6 +219,7 @@ case "ticket_created":
 
   const sideNav = (currentUser?.role === "Admin" || currentUser?.role === "Manager") ? [
   { id: "dashboard", label: "Dashboard", icon: "🏠" },
+  { id: "new-dashboard", label: "New Dashboard", icon: "📊" },
   { id: "tickets", label: "All Tickets", icon: "📝" },
   { id: "reports", label: "Reports", icon: "📊" },
   { id: "settings", label: "Settings", icon: "⚙️" },
@@ -248,6 +249,7 @@ case "ticket_created":
   ];
   const getPageTitle = () => {
     if (view === "dashboard") return "Dashboard";
+    if (view === "new-dashboard") return "Dashboard";
     if (view === "tickets") return cvd.label;
     if (view === "webcast") return "Webcast";
     if (view === "reports") return "Reports";

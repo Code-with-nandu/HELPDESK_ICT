@@ -39,6 +39,7 @@ import { useNavHandlers } from "./hooks/useNavHandlers";
 
 // ── Views ───────────────────────────────────────────────────────────────────
 import { DashboardView } from "./views/DashboardView";
+import { NewDashboardView } from "./views/NewDashboardView";
 import { TicketsView } from "./views/TicketsView";
 import { AlertsView } from "./views/AlertsView";
 import { WebcastView } from "./views/WebcastView";
@@ -3256,6 +3257,21 @@ export default function HelpDesk() {
               setStatusF={setStatusF}
               setTicketDateFrom={setTicketDateFrom}
               dashboardTimePeriod={dashboardTimePeriod}
+            />
+          )}
+
+          {view === "new-dashboard" && (currentUser?.role === "Admin" || currentUser?.role === "Manager") && (
+            <NewDashboardView
+              currentUser={currentUser}
+              switchView={switchView}
+              setTvFilter={setTvFilter}
+              setFilterStatus={setFilterStatus}
+              setFilterAssignment={setFilterAssignment}
+              setPriorityF={setPriorityF}
+              setStatusF={setStatusF}
+              setTicketDateFrom={setTicketDateFrom}
+              setTicketDateTo={setTicketDateTo}
+              setSelTicket={setSelTicket}
             />
           )}
 
