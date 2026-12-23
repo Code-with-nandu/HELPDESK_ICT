@@ -16,6 +16,14 @@ import {
 
 const PIE_COLORS = ["#3b82f6","#8b5cf6","#10b981","#f59e0b","#ef4444","#06b6d4","#f97316","#6366f1","#22c55e","#ec4899"];
 import { saveSession, loadSession, clearSession, SESSION_KEY } from "./utils/session";
+axios.interceptors.request.use(config => {
+  try {
+    const stored = typeof localStorage !== "undefined" ? JSON.parse(localStorage.getItem(SESSION_KEY) || "null") : null;
+    const token = stored?.user?.sessionToken;
+    if (token) config.headers.Authorization = `Bearer ${token}`;
+  } catch (_) {}
+  return config;
+});
 import { exportCSV, exportJSON, exportPrint } from "./utils/exportHelpers";
 import { applySort } from "./utils/sortHelpers";
 import {
@@ -40,6 +48,7 @@ import { useNavHandlers } from "./hooks/useNavHandlers";
 // ── Views ───────────────────────────────────────────────────────────────────
 import { DashboardView } from "./views/DashboardView";
 import { NewDashboardView } from "./views/NewDashboardView";
+import { ProjectManagementView } from "./views/ProjectManagementView";
 import { TicketsView } from "./views/TicketsView";
 import { AlertsView } from "./views/AlertsView";
 import { WebcastView } from "./views/WebcastView";
@@ -573,6 +582,7 @@ export default function HelpDesk() {
   // ── Modals ──
   const [showNewTicket, setShowNewTicket] = useState(false);
   const [showNewProject, setShowNewProject] = useState(false);
+  const [projectCreateSignal, setProjectCreateSignal] = useState(0);
   const [selTicket, setSelTicket] = useState(null);
   const [pendingTicketStatus, setPendingTicketStatus] = useState(null);
   const [selProject, setSelProject] = useState(null);
@@ -2499,6 +2509,7 @@ export default function HelpDesk() {
 
         {/* New Ticket / Project buttons */}
         <div style={{ padding: "8px 8px 10px", display: "flex", flexDirection: "column", gap: 5 }}>
+          {(currentUser?.role === "Admin" || currentUser?.role === "Manager") && <button onClick={() => { switchView("project-details"); setProjectCreateSignal(n => n + 1); }} style={{ width: "100%", padding: "8px", borderRadius: 9, border: "1px solid #4c4774", background: "#292747", color: "#ddd7ff", fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: "'DM Sans',sans-serif" }}>+ New Project</button>}
           <button onClick={() => { setForm({ ...emptyForm(), org: dashboardOrg !== "all" ? dashboardOrg : "" }); setShowNewTicket(true); }} style={{ width: "100%", padding: "8px", borderRadius: 9, border: "none", background: "linear-gradient(135deg,#3b82f6,#6366f1)", color: "#fff", fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: "'DM Sans',sans-serif" }}>+ New Ticket</button>
         </div>
 
@@ -3263,6 +3274,7 @@ export default function HelpDesk() {
           {view === "new-dashboard" && (currentUser?.role === "Admin" || currentUser?.role === "Manager") && (
             <NewDashboardView
               currentUser={currentUser}
+              projects={projects}
               switchView={switchView}
               setTvFilter={setTvFilter}
               setFilterStatus={setFilterStatus}
@@ -3272,6 +3284,15 @@ export default function HelpDesk() {
               setTicketDateFrom={setTicketDateFrom}
               setTicketDateTo={setTicketDateTo}
               setSelTicket={setSelTicket}
+            />
+          )}
+
+          {view === "project-details" && (
+            <ProjectManagementView
+              projects={projects} setProjects={setProjects} users={users}
+              orgs={orgs} departments={departments} currentUser={currentUser}
+              openCreate={projectCreateSignal} onCreateHandled={() => setProjectCreateSignal(0)}
+              setCustomAlert={setCustomAlert}
             />
           )}
 

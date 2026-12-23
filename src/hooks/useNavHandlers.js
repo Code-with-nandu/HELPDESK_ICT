@@ -250,6 +250,7 @@ case "ticket_created":
   const getPageTitle = () => {
     if (view === "dashboard") return "Dashboard";
     if (view === "new-dashboard") return "Dashboard";
+    if (view === "project-details") return "Project Details";
     if (view === "tickets") return cvd.label;
     if (view === "webcast") return "Webcast";
     if (view === "reports") return "Reports";

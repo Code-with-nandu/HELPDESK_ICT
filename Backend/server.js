@@ -6,10 +6,40 @@ const express = require("express");
 const { Sequelize, DataTypes, Op } = require("sequelize");
 const bcrypt = require("bcryptjs");
 const cors = require("cors");
+const crypto = require("crypto");
 
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: "10mb" }));
+function createSessionToken(user) {
+    const expires = Date.now() + 12 * 60 * 60 * 1000;
+    const payload = `${user.id}.${expires}`;
+    const signature = crypto.createHmac("sha256", user.password).update(payload).digest("hex");
+    return `${payload}.${signature}`;
+}
+
+async function authenticateProjectRequest(req, res, next) {
+    try {
+        const token = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+        const parts = token.split(".");
+        if (parts.length !== 3) return res.status(401).json({ error: "Please sign in again to access projects" });
+        const [userId, expires, signature] = parts;
+        const payload = `${userId}.${expires}`;
+        const user = await User.findByPk(Number(userId));
+        if (!user || !user.active) return res.status(401).json({ error: "User session is no longer active" });
+        const expected = crypto.createHmac("sha256", user.password).update(payload).digest("hex");
+        const suppliedBuffer = Buffer.from(signature);
+        const expectedBuffer = Buffer.from(expected);
+        if (suppliedBuffer.length !== expectedBuffer.length || !crypto.timingSafeEqual(suppliedBuffer, expectedBuffer) || Number(expires) < Date.now()) return res.status(401).json({ error: "Project session expired. Please sign in again." });
+        req.projectUser = user;
+        next();
+    } catch (err) { res.status(401).json({ error: "Could not verify project session" }); }
+}
+
+function requireProjectManager(req, res, next) {
+    if (!["Admin", "Super Admin", "Manager"].includes(req.projectUser?.role)) return res.status(403).json({ error: "Only Admins and Managers can modify projects" });
+    next();
+}
 
 // ─── CACHE ────────────────────────────────────────────────────────────────────
 const cache = new Map();
@@ -158,6 +188,7 @@ const Ticket = sequelize.define("Ticket", {
 const Project = sequelize.define("Project", {
     id: { type: DataTypes.STRING, primaryKey: true, unique: true },
     title: { type: DataTypes.STRING, allowNull: false },
+    projectCode: { type: DataTypes.STRING, allowNull: true, unique: true },
     description: { type: DataTypes.TEXT, defaultValue: "" },
     org: { type: DataTypes.STRING, defaultValue: "" },
     department: { type: DataTypes.STRING, defaultValue: "" },
@@ -168,6 +199,9 @@ const Project = sequelize.define("Project", {
     status: { type: DataTypes.STRING, defaultValue: "Open" },
     progress: { type: DataTypes.INTEGER, defaultValue: 0 }, // 0 to 100
     owner: { type: DataTypes.STRING, defaultValue: "" },
+    projectManagerId: { type: DataTypes.INTEGER, allowNull: true },
+    orgId: { type: DataTypes.INTEGER, allowNull: true },
+    departmentId: { type: DataTypes.INTEGER, allowNull: true },
     assignees: { type: DataTypes.JSON, defaultValue: [] },
     cc: { type: DataTypes.JSON, defaultValue: [] },
     customAttrs: { type: DataTypes.JSON, defaultValue: {} },
@@ -175,6 +209,7 @@ const Project = sequelize.define("Project", {
     satsangType: { type: DataTypes.STRING, defaultValue: "" },
     satsangId: { type: DataTypes.INTEGER, defaultValue: null },
     team: { type: DataTypes.JSON, defaultValue: [] },
+    remarks: { type: DataTypes.TEXT, defaultValue: "" },
     startDate: { type: DataTypes.DATEONLY, defaultValue: null },
     dueDate: { type: DataTypes.DATEONLY, defaultValue: null },
     comments: { type: DataTypes.JSON, defaultValue: [] },
@@ -264,6 +299,11 @@ const SavedReport = sequelize.define("SavedReport", {
   savedBy: { type: DataTypes.STRING, defaultValue: "" },
 }, { timestamps: true });
 
+Project.belongsTo(Org, { as: "organization", foreignKey: "orgId" });
+Project.belongsTo(Department, { as: "projectDepartment", foreignKey: "departmentId" });
+Project.belongsTo(User, { as: "projectManager", foreignKey: "projectManagerId" });
+Project.belongsToMany(User, { as: "teamMembers", through: "ProjectTeamMembers", foreignKey: "projectId", otherKey: "userId" });
+
 // ─── SERIALIZER (Matches your original fmt) ──────────────────────────────────
 
 // --- Scheduled Task Model ---
@@ -339,7 +379,7 @@ app.post("/api/auth/login", async (req, res) => {
             loginTime: new Date(),
             idleAt: null,
             });
-        res.json(fmt(user));
+        res.json({ ...fmt(user), sessionToken: createSessionToken(user) });
     } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
@@ -1626,14 +1666,34 @@ app.delete("/api/webcasts/:id", async (req, res) => {
 
 // ─── 6. PROJECTS (FULL LOGIC) ────────────────────────────────────────────────
 
-app.get("/api/projects", async (req, res) => {
+app.get("/api/projects", authenticateProjectRequest, async (req, res) => {
     try {
-        const projects = await Project.findAll({ order: [['createdAt', 'DESC']] });
-        res.json(projects.map(fmt));
+        const { search = "", status = "", org = "", department = "" } = req.query;
+        const where = {};
+        if (status) where.status = status;
+        if (org) where.org = org;
+        if (department) where.department = department;
+        if (search.trim()) where[Op.or] = [{ title: { [Op.like]: `%${search.trim()}%` } }, { id: { [Op.like]: `%${search.trim()}%` } }, { projectCode: { [Op.like]: `%${search.trim()}%` } }];
+        const projects = await Project.findAll({ where, order: [['createdAt', 'DESC']] });
+        const visible = ["Admin", "Super Admin", "Manager"].includes(req.projectUser.role) ? projects : projects.filter(p =>
+            p.reportedBy === req.projectUser.name || Number(p.projectManagerId) === Number(req.projectUser.id) ||
+            (Array.isArray(p.assignees) && p.assignees.some(a => Number(a.id) === Number(req.projectUser.id))) ||
+            (Array.isArray(p.team) && p.team.some(a => Number(typeof a === "object" ? a.id : a) === Number(req.projectUser.id)))
+        );
+        res.json(visible.map(fmt));
     } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-app.post("/api/projects", async (req, res) => {
+app.get("/api/projects/:id", authenticateProjectRequest, async (req, res) => {
+    try {
+        const project = await Project.findByPk(req.params.id);
+        if (!project) return res.status(404).json({ error: "Project not found" });
+        if (!["Admin", "Super Admin", "Manager"].includes(req.projectUser.role) && project.reportedBy !== req.projectUser.name && Number(project.projectManagerId) !== Number(req.projectUser.id) && !(Array.isArray(project.assignees) && project.assignees.some(a => Number(a.id) === Number(req.projectUser.id)))) return res.status(404).json({ error: "Project not found" });
+        res.json(fmt(project));
+    } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
+app.post("/api/projects", authenticateProjectRequest, requireProjectManager, async (req, res) => {
     try {
         // ✅ Validate required fields FIRST
         if (!req.body.title || !req.body.title.trim()) {
@@ -1645,31 +1705,48 @@ app.post("/api/projects", async (req, res) => {
 
         // Generate project ID (PRJ-1001, PRJ-1002, etc.)
         // Find ALL projects and filter for 4-digit sequential IDs only
-        const allProjects = await Project.findAll({
-            where: { id: { [Op.like]: "PRJ-%" } },
-            order: [['createdAt', 'DESC']]
-        });
+        const validStatuses = ["Planning", "Active", "On Hold", "Completed", "Open", "Closed", "Bin"];
+        const validPriorities = ["Critical", "High", "Medium", "Low"];
+        const status = req.body.status || "Planning";
+        const priority = req.body.priority || "Medium";
+        if (!validStatuses.includes(status)) return res.status(400).json({ error: "Invalid project status" });
+        if (!validPriorities.includes(priority)) return res.status(400).json({ error: "Invalid project priority" });
+        const organization = req.body.orgId ? await Org.findByPk(req.body.orgId) : await Org.findOne({ where: { name: req.body.org.trim() } });
+        if (!organization) return res.status(400).json({ error: "Select a valid organization" });
+        const department = req.body.departmentId ? await Department.findByPk(req.body.departmentId) : (req.body.department ? await Department.findOne({ where: { name: req.body.department.trim(), orgName: organization.name } }) : null);
+        if (req.body.department && (!department || department.orgName !== organization.name)) return res.status(400).json({ error: "Select a department belonging to this organization" });
+        const managerId = req.body.projectManagerId ? Number(req.body.projectManagerId) : null;
+        const manager = managerId ? await User.findByPk(managerId) : null;
+        if (managerId && !manager) return res.status(400).json({ error: "Select a valid project manager" });
+        const membersInput = Array.isArray(req.body.teamMembers) ? req.body.teamMembers : (Array.isArray(req.body.assignees) ? req.body.assignees : []);
+        const memberIds = [...new Set(membersInput.map(m => Number(typeof m === "object" ? m.id : m)).filter(Number.isInteger))];
+        if (memberIds.length && await User.count({ where: { id: { [Op.in]: memberIds } } }) !== memberIds.length) return res.status(400).json({ error: "One or more team members are invalid" });
+        const members = memberIds.length ? (await User.findAll({ where: { id: { [Op.in]: memberIds } } })).map(u => ({ id: u.id, name: u.name, role: u.role })) : [];
+        const lastProject = await Project.findOne({ where: { id: { [Op.like]: "PRJ-%" } }, order: [[sequelize.literal("CAST(SUBSTRING(id, 5) AS UNSIGNED)"), "DESC"]] });
+        const projectId = `PRJ-${String(Math.max(1000, Number(lastProject?.id?.slice(4)) || 1000) + 1).padStart(4, "0")}`;
 
         // ✅ Filter projects to only 4-digit sequential IDs (PRJ-XXXX)
-        const sequentialProjects = allProjects.filter(p => {
-            const parts = p.id.split("-");
-            return parts.length === 2 && parts[1].length === 4 && /^\d{4}$/.test(parts[1]);
-        });
-
-        let nextIdNum = 1001;
-        if (sequentialProjects.length > 0) {
-            const lastNum = parseInt(sequentialProjects[0].id.split("-")[1], 10);
-            if (!isNaN(lastNum)) nextIdNum = lastNum + 1;
-        }
-
-        const projectId = `PRJ-${String(nextIdNum).padStart(4, "0")}`;
+        const projectCode = String(req.body.projectCode || projectId).trim();
+        if (await Project.count({ where: { projectCode } })) return res.status(409).json({ error: "Project code already exists" });
 
         // ✅ Clean data - remove created/updated if sent (Sequelize handles these)
         const projectData = {
             ...req.body,
             id: projectId,
+            projectCode,
+            orgId: organization.id,
+            departmentId: department?.id || null,
+            projectManagerId: managerId,
+            owner: manager?.name || "",
+            org: organization.name,
+            department: department?.name || "",
+            team: members,
+            assignees: members,
+            status,
+            priority,
+            remarks: String(req.body.remarks || "").trim(),
+            dueDate: req.body.expectedEndDate || req.body.dueDate || null,
             title: req.body.title.trim(),
-            org: req.body.org.trim()
         };
         delete projectData.created;
         delete projectData.updated;
@@ -1677,6 +1754,8 @@ app.post("/api/projects", async (req, res) => {
         delete projectData.updatedAt;
 
         const project = await Project.create(projectData);
+        if (memberIds.length) await project.setTeamMembers(memberIds);
+        cacheDel("alldata");
         res.status(201).json(fmt(project));
     } catch (err) {
         console.error("Project creation error:", err.message);
@@ -1684,19 +1763,52 @@ app.post("/api/projects", async (req, res) => {
     }
 });
 
-app.put("/api/projects/:id", async (req, res) => {
+app.put("/api/projects/:id", authenticateProjectRequest, requireProjectManager, async (req, res) => {
     try {
         const project = await Project.findByPk(req.params.id);
         if (!project) return res.status(404).json({ error: "Project not found" });
-        await project.update(req.body);
+        const allowed = ["title", "description", "projectCode", "org", "department", "reportedBy", "category", "location", "priority", "status", "progress", "owner", "projectManagerId", "orgId", "departmentId", "assignees", "cc", "customAttrs", "isWebcast", "satsangType", "satsangId", "team", "startDate", "dueDate", "remarks", "comments", "tasks", "closedAt", "closedBy"];
+        const changes = Object.fromEntries(Object.entries(req.body).filter(([key]) => allowed.includes(key)));
+        if (changes.title !== undefined && (typeof changes.title !== "string" || !changes.title.trim())) return res.status(400).json({ error: "Project name is required" });
+        if (changes.status !== undefined && !["Planning", "Active", "On Hold", "Completed", "Open", "Closed", "Bin"].includes(changes.status)) return res.status(400).json({ error: "Invalid project status" });
+        if (changes.priority !== undefined && !["Critical", "High", "Medium", "Low"].includes(changes.priority)) return res.status(400).json({ error: "Invalid project priority" });
+        if (changes.projectCode && await Project.count({ where: { projectCode: changes.projectCode, id: { [Op.ne]: project.id } } })) return res.status(409).json({ error: "Project code already exists" });
+        if (changes.org !== undefined) {
+            const organization = await Org.findOne({ where: { name: changes.org } });
+            if (!organization) return res.status(400).json({ error: "Select a valid organization" });
+            changes.orgId = organization.id;
+        }
+        if (changes.department !== undefined) {
+            const department = changes.department ? await Department.findOne({ where: { name: changes.department, orgName: changes.org || project.org } }) : null;
+            if (changes.department && !department) return res.status(400).json({ error: "Select a department belonging to this organization" });
+            changes.departmentId = department?.id || null;
+        }
+        if (changes.projectManagerId !== undefined && changes.projectManagerId !== null && !await User.findByPk(changes.projectManagerId)) return res.status(400).json({ error: "Select a valid project manager" });
+        if (req.body.expectedEndDate !== undefined) changes.dueDate = req.body.expectedEndDate || null;
+        delete changes.expectedEndDate;
+        const memberData = req.body.teamMembers || req.body.assignees;
+        let memberIds = null;
+        let members = null;
+        if (Array.isArray(memberData)) {
+            memberIds = [...new Set(memberData.map(m => Number(typeof m === "object" ? m.id : m)).filter(Number.isInteger))];
+            if (memberIds.length && await User.count({ where: { id: { [Op.in]: memberIds } } }) !== memberIds.length) return res.status(400).json({ error: "One or more team members are invalid" });
+            members = memberIds.length ? (await User.findAll({ where: { id: { [Op.in]: memberIds } } })).map(u => ({ id: u.id, name: u.name, role: u.role })) : [];
+        }
+        await project.update(changes);
+        if (memberIds !== null) {
+            await project.setTeamMembers(memberIds);
+            await project.update({ team: members, assignees: members });
+        }
+        cacheDel("alldata");
         res.json(fmt(project));
     } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
-app.delete("/api/projects/:id", async (req, res) => {
+app.delete("/api/projects/:id", authenticateProjectRequest, requireProjectManager, async (req, res) => {
     try {
         const project = await Project.findByPk(req.params.id);
         if (project) await project.destroy();
+        cacheDel("alldata");
         res.json({ success: true });
     } catch (err) { res.status(500).json({ error: err.message }); }
 });
