@@ -234,7 +234,7 @@ export default function HelpDesk() {
   const [activeAgeBand, setActiveAgeBand] = useState("under24");
 
   const mainContentRef = useRef(null);
-  const switchView = (v) => { setView(v); setSearch(""); setStatusF("All"); setPriorityF("All"); setTicketDateFrom(""); setTicketDateTo(""); setFilterStatus([]); setFilterAssignment([]); setFilterAssignee(""); setFilterCategory(""); setDeptFilter("all"); setCategoryFilter("all"); setOrgFilterSearch(""); setProjSearch(""); setProjStatusF("All"); setProjPriorityF("All"); setProjFilterStatus([]); setProjFilterAssignment([]); setProjFilterAssignee(""); setProjFilterCategory(""); setProjFilterPriority("All"); setVisibleTicketCols(new Set(ALL_TICKET_COLS.filter(c => c !== "reportedBy"))); setVisibleProjCols(new Set(ALL_PROJ_COLS.filter(c => c !== "progress"))); setSettingsTab(currentUser?.role === "Agent" ? "profile" : "organisations"); setReportBuilderOpen(false); setTicketSort({}); setProjSort({}); setTimeout(() => mainContentRef.current?.scrollTo(0, 0), 0); };
+  const switchView = (v) => { if (v !== view) window.history.pushState({ appRoute: true, view: v }, "", window.location.href); setView(v); setSearch(""); setStatusF("All"); setPriorityF("All"); setTicketDateFrom(""); setTicketDateTo(""); setFilterStatus([]); setFilterAssignment([]); setFilterAssignee(""); setFilterCategory(""); setDeptFilter("all"); setCategoryFilter("all"); setOrgFilterSearch(""); setProjSearch(""); setProjStatusF("All"); setProjPriorityF("All"); setProjFilterStatus([]); setProjFilterAssignment([]); setProjFilterAssignee(""); setProjFilterCategory(""); setProjFilterPriority("All"); setVisibleTicketCols(new Set(ALL_TICKET_COLS.filter(c => c !== "reportedBy"))); setVisibleProjCols(new Set(ALL_PROJ_COLS.filter(c => c !== "progress"))); setSettingsTab(currentUser?.role === "Agent" ? "profile" : "organisations"); setReportBuilderOpen(false); setTicketSort({}); setProjSort({}); setTimeout(() => mainContentRef.current?.scrollTo(0, 0), 0); };
   const [settingsTab, setSettingsTab] = useState("organisations");
   const [showFilterPanel, setShowFilterPanel] = useState(false);
   const [filterStatus, setFilterStatus] = useState([]);       // "open","closed","pastdue"
@@ -586,7 +586,49 @@ export default function HelpDesk() {
   const [showNewTicket, setShowNewTicket] = useState(false);
   const [showNewProject, setShowNewProject] = useState(false);
   const [projectCreateSignal, setProjectCreateSignal] = useState(0);
-  const [selTicket, setSelTicket] = useState(null);
+  const [selTicket, setSelTicketState] = useState(null);
+  const selectedTicketRef = useRef(null);
+  const ticketHistoryCache = useRef(new Map());
+  const setSelTicket = value => {
+    const ticket = typeof value === "function" ? value(selectedTicketRef.current) : value;
+    if (ticket) {
+      ticketHistoryCache.current.set(String(ticket.id), ticket);
+      if (!selectedTicketRef.current) window.history.pushState({ appRoute: true, view, ticketId: String(ticket.id) }, "", window.location.href);
+      selectedTicketRef.current = ticket;
+      setSelTicketState(ticket);
+      return;
+    }
+    if (window.history.state?.appRoute && window.history.state.ticketId && selectedTicketRef.current) {
+      selectedTicketRef.current = null;
+      setSelTicketState(null);
+      window.history.back();
+      return;
+    }
+    selectedTicketRef.current = null;
+    setSelTicketState(null);
+  };
+
+  useEffect(() => {
+    if (!window.history.state?.appRoute && !window.history.state?.appBoundary) {
+      window.history.replaceState({ appBoundary: true }, "", window.location.href);
+      window.history.pushState({ appRoute: true, view }, "", window.location.href);
+    }
+    const restoreHistoryState = event => {
+      const state = event.state;
+      if (state?.appBoundary) {
+        window.history.go(1);
+        return;
+      }
+      if (!state?.appRoute) return;
+      setView(state.view || "dashboard");
+      const ticket = state.ticketId ? ticketHistoryCache.current.get(String(state.ticketId)) || null : null;
+      selectedTicketRef.current = ticket;
+      setSelTicketState(ticket);
+      setTimeout(() => mainContentRef.current?.scrollTo(0, 0), 0);
+    };
+    window.addEventListener("popstate", restoreHistoryState);
+    return () => window.removeEventListener("popstate", restoreHistoryState);
+  }, []);
   const [pendingTicketStatus, setPendingTicketStatus] = useState(null);
   const [selProject, setSelProject] = useState(null);
   const [selAgent, setSelAgent] = useState(null);
