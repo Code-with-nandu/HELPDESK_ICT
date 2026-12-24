@@ -22,7 +22,10 @@ DB_USER=your_user
 DB_PASS=your_password
 DB_NAME=deskflow
 PORT=5000
+SESSION_SECRET=generate_a_unique_secret_of_at_least_32_bytes
 ```
+
+Generate a session secret locally with `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` and set the result as `SESSION_SECRET` in the ignored `Backend/.env.local` file or in the backend process environment. `Backend/.env.local` takes precedence over `Backend/.env`; never put the secret in frontend configuration or source control. The backend exits at startup with a configuration error if the secret is missing or shorter than 32 bytes.
 
 ## Installation
 

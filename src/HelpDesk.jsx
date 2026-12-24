@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect, useRef } from "react";
+
 import axios from "axios";
 
 import {
@@ -3275,6 +3276,7 @@ export default function HelpDesk() {
             <NewDashboardView
               currentUser={currentUser}
               projects={projects}
+              tickets={tickets}
               switchView={switchView}
               setTvFilter={setTvFilter}
               setFilterStatus={setFilterStatus}

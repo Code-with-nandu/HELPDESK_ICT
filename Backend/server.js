@@ -1,36 +1,26 @@
 // ─────────────────────────────────────────────────────────────────────────────
 // server.js  —  DeskFlow Backend (Node + Express + MySQL/Sequelize)
 // ─────────────────────────────────────────────────────────────────────────────
-require("dotenv").config();
+require("dotenv").config({ path: [require("path").join(__dirname, ".env.local"), require("path").join(__dirname, ".env")] });
 const express = require("express");
 const { Sequelize, DataTypes, Op } = require("sequelize");
 const bcrypt = require("bcryptjs");
 const cors = require("cors");
-const crypto = require("crypto");
+const { getOpenTicketAge } = require("./openTicketAge");
+const { requireSessionSecret, createSessionToken, verifySessionToken } = require("./sessionTokens");
+const SESSION_SECRET = requireSessionSecret();
 
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: "10mb" }));
-function createSessionToken(user) {
-    const expires = Date.now() + 12 * 60 * 60 * 1000;
-    const payload = `${user.id}.${expires}`;
-    const signature = crypto.createHmac("sha256", user.password).update(payload).digest("hex");
-    return `${payload}.${signature}`;
-}
-
 async function authenticateProjectRequest(req, res, next) {
     try {
         const token = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
-        const parts = token.split(".");
-        if (parts.length !== 3) return res.status(401).json({ error: "Please sign in again to access projects" });
-        const [userId, expires, signature] = parts;
-        const payload = `${userId}.${expires}`;
+        const userId = token.split(".")[0];
+        if (!/^\d+$/.test(userId)) return res.status(401).json({ error: "Please sign in again to access projects" });
         const user = await User.findByPk(Number(userId));
         if (!user || !user.active) return res.status(401).json({ error: "User session is no longer active" });
-        const expected = crypto.createHmac("sha256", user.password).update(payload).digest("hex");
-        const suppliedBuffer = Buffer.from(signature);
-        const expectedBuffer = Buffer.from(expected);
-        if (suppliedBuffer.length !== expectedBuffer.length || !crypto.timingSafeEqual(suppliedBuffer, expectedBuffer) || Number(expires) < Date.now()) return res.status(401).json({ error: "Project session expired. Please sign in again." });
+        if (!verifySessionToken(token, user, SESSION_SECRET)) return res.status(401).json({ error: "Project session expired. Please sign in again." });
         req.projectUser = user;
         next();
     } catch (err) { res.status(401).json({ error: "Could not verify project session" }); }
@@ -379,8 +369,11 @@ app.post("/api/auth/login", async (req, res) => {
             loginTime: new Date(),
             idleAt: null,
             });
-        res.json({ ...fmt(user), sessionToken: createSessionToken(user) });
-    } catch (err) { res.status(500).json({ error: err.message }); }
+        res.json({ ...fmt(user), sessionToken: createSessionToken(user, SESSION_SECRET) });
+    } catch (err) {
+        console.error("[auth] Login failed:", err);
+        res.status(500).json({ error: "Unable to sign in. Please try again later." });
+    }
 });
 
 app.get("/api/users/:id/status", async (req, res) => {
@@ -395,6 +388,7 @@ app.get("/api/users/:id/status", async (req, res) => {
 app.post("/api/auth/signup", async (req, res) => {
     try {
         const { email, password, ...rest } = req.body;
+        if (typeof email !== "string" || !email.trim() || typeof password !== "string" || password.length < 1) return res.status(400).json({ error: "Email and password are required" });
         const exists = await User.findOne({ where: { email: email.toLowerCase() } });
         if (exists) return res.status(409).json({ error: "Email exists" });
         const count = await User.count();
@@ -1438,6 +1432,26 @@ app.get("/api/stats/dashboard", async (req, res) => {
     } catch (err) { res.status(500).json({ error: err.message }); }
 });
 
+app.get("/api/tickets/open-age", async (req, res) => {
+    try {
+        const serverNow = new Date();
+        const tickets = await Ticket.findAll({
+            where: { status: "Open" },
+            attributes: ["id", "summary", "org", "department", "assignees", "reportedBy", "priority", "status", "createdAt"],
+            order: [["createdAt", "ASC"]],
+        });
+        const counts = { under24: 0, hours24to48: 0, hours48to72: 0, over72: 0 };
+        const rows = tickets.flatMap(ticket => {
+            const age = getOpenTicketAge(ticket, serverNow);
+            if (!age) return [];
+            counts[age.ageBand]++;
+            const row = ticket.get({ plain: true });
+            return [{ ...row, ...age }];
+        });
+        res.json({ serverNow: serverNow.toISOString(), counts, tickets: rows });
+    } catch (err) { res.status(500).json({ error: err.message }); }
+});
+
 app.get("/api/tickets/paginated", async (req, res) => {
     try {
         const cacheKey = "paginated:" + JSON.stringify(req.query);
@@ -1535,14 +1549,14 @@ app.get("/api/tickets/paginated", async (req, res) => {
             ];
         }
 
-        const ALLOWED_SORT = ["createdAt","updatedAt","summary","org","priority","category","status","id"];
+        const ALLOWED_SORT = ["createdAt","closedAt","updatedAt","summary","org","priority","category","status","id"];
         const sortField = ALLOWED_SORT.includes(req.query.sortField) ? req.query.sortField : "createdAt";
         const sortDir = req.query.sortDir === "asc" ? "ASC" : "DESC";
 
         const { count, rows } = await Ticket.findAndCountAll({
             where,
             attributes: { exclude: ["image", "comments"] },
-            order: [["createdAt", sortDir]],
+            order: [[sortField, sortDir]],
             limit,
             offset,
         });

@@ -69,8 +69,13 @@ export function useAuthHandlers(ctx) {
       await loadData(onDutyUser);
 
     } catch (err) {
-      console.error("Login error:", err);
-      setAuthError(err.response?.data?.error || err.message);
+      if (err.response?.status >= 500) {
+        setAuthError("Unable to sign in. Please try again later.");
+      } else if (err.response?.data?.error) {
+        setAuthError(err.response.data.error);
+      } else {
+        setAuthError("Unable to reach the login service. Please try again.");
+      }
     }
   };
 
