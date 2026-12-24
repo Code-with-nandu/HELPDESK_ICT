@@ -49,6 +49,7 @@ import { useNavHandlers } from "./hooks/useNavHandlers";
 // ── Views ───────────────────────────────────────────────────────────────────
 import { DashboardView } from "./views/DashboardView";
 import { NewDashboardView } from "./views/NewDashboardView";
+import { OpenTicketAgeView } from "./views/OpenTicketAgeView";
 import { ProjectManagementView } from "./views/ProjectManagementView";
 import { TicketsView } from "./views/TicketsView";
 import { AlertsView } from "./views/AlertsView";
@@ -230,6 +231,7 @@ export default function HelpDesk() {
       return "dashboard";
     }
   });
+  const [activeAgeBand, setActiveAgeBand] = useState("under24");
 
   const mainContentRef = useRef(null);
   const switchView = (v) => { setView(v); setSearch(""); setStatusF("All"); setPriorityF("All"); setTicketDateFrom(""); setTicketDateTo(""); setFilterStatus([]); setFilterAssignment([]); setFilterAssignee(""); setFilterCategory(""); setDeptFilter("all"); setCategoryFilter("all"); setOrgFilterSearch(""); setProjSearch(""); setProjStatusF("All"); setProjPriorityF("All"); setProjFilterStatus([]); setProjFilterAssignment([]); setProjFilterAssignee(""); setProjFilterCategory(""); setProjFilterPriority("All"); setVisibleTicketCols(new Set(ALL_TICKET_COLS.filter(c => c !== "reportedBy"))); setVisibleProjCols(new Set(ALL_PROJ_COLS.filter(c => c !== "progress"))); setSettingsTab(currentUser?.role === "Agent" ? "profile" : "organisations"); setReportBuilderOpen(false); setTicketSort({}); setProjSort({}); setTimeout(() => mainContentRef.current?.scrollTo(0, 0), 0); };
@@ -3286,7 +3288,13 @@ export default function HelpDesk() {
               setTicketDateFrom={setTicketDateFrom}
               setTicketDateTo={setTicketDateTo}
               setSelTicket={setSelTicket}
+              activeAgeBand={activeAgeBand}
+              setActiveAgeBand={setActiveAgeBand}
             />
+          )}
+
+          {view === "open-age-tracker" && (currentUser?.role === "Admin" || currentUser?.role === "Manager") && (
+            <OpenTicketAgeView activeAgeBand={activeAgeBand} setSelTicket={setSelTicket} switchView={switchView} />
           )}
 
           {view === "project-details" && (
