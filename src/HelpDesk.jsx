@@ -49,7 +49,7 @@ import { useNavHandlers } from "./hooks/useNavHandlers";
 // ── Views ───────────────────────────────────────────────────────────────────
 import { DashboardView } from "./views/DashboardView";
 import { NewDashboardView } from "./views/NewDashboardView";
-import { OpenTicketAgeView } from "./views/OpenTicketAgeView";
+import { OpenTicketAgeView, OpenTicketAgeDetailsView } from "./views/OpenTicketAgeView";
 import { ProjectManagementView } from "./views/ProjectManagementView";
 import { TicketsView } from "./views/TicketsView";
 import { AlertsView } from "./views/AlertsView";
@@ -234,7 +234,7 @@ export default function HelpDesk() {
   const [activeAgeBand, setActiveAgeBand] = useState("under24");
 
   const mainContentRef = useRef(null);
-  const switchView = (v) => { if (v !== view) window.history.pushState({ appRoute: true, view: v }, "", window.location.href); setView(v); setSearch(""); setStatusF("All"); setPriorityF("All"); setTicketDateFrom(""); setTicketDateTo(""); setFilterStatus([]); setFilterAssignment([]); setFilterAssignee(""); setFilterCategory(""); setDeptFilter("all"); setCategoryFilter("all"); setOrgFilterSearch(""); setProjSearch(""); setProjStatusF("All"); setProjPriorityF("All"); setProjFilterStatus([]); setProjFilterAssignment([]); setProjFilterAssignee(""); setProjFilterCategory(""); setProjFilterPriority("All"); setVisibleTicketCols(new Set(ALL_TICKET_COLS.filter(c => c !== "reportedBy"))); setVisibleProjCols(new Set(ALL_PROJ_COLS.filter(c => c !== "progress"))); setSettingsTab(currentUser?.role === "Agent" ? "profile" : "organisations"); setReportBuilderOpen(false); setTicketSort({}); setProjSort({}); setTimeout(() => mainContentRef.current?.scrollTo(0, 0), 0); };
+  const switchView = (v) => { if (v !== view) window.history.pushState({ appRoute: true, view: v, appIndex: (Number(window.history.state?.appIndex) || 0) + 1 }, "", window.location.href); setView(v); setSearch(""); setStatusF("All"); setPriorityF("All"); setTicketDateFrom(""); setTicketDateTo(""); setFilterStatus([]); setFilterAssignment([]); setFilterAssignee(""); setFilterCategory(""); setDeptFilter("all"); setCategoryFilter("all"); setOrgFilterSearch(""); setProjSearch(""); setProjStatusF("All"); setProjPriorityF("All"); setProjFilterStatus([]); setProjFilterAssignment([]); setProjFilterAssignee(""); setProjFilterCategory(""); setProjFilterPriority("All"); setVisibleTicketCols(new Set(ALL_TICKET_COLS.filter(c => c !== "reportedBy"))); setVisibleProjCols(new Set(ALL_PROJ_COLS.filter(c => c !== "progress"))); setSettingsTab(currentUser?.role === "Agent" ? "profile" : "organisations"); setReportBuilderOpen(false); setTicketSort({}); setProjSort({}); setTimeout(() => mainContentRef.current?.scrollTo(0, 0), 0); };
   const [settingsTab, setSettingsTab] = useState("organisations");
   const [showFilterPanel, setShowFilterPanel] = useState(false);
   const [filterStatus, setFilterStatus] = useState([]);       // "open","closed","pastdue"
@@ -593,7 +593,7 @@ export default function HelpDesk() {
     const ticket = typeof value === "function" ? value(selectedTicketRef.current) : value;
     if (ticket) {
       ticketHistoryCache.current.set(String(ticket.id), ticket);
-      if (!selectedTicketRef.current) window.history.pushState({ appRoute: true, view, ticketId: String(ticket.id) }, "", window.location.href);
+      if (!selectedTicketRef.current) window.history.pushState({ appRoute: true, view, ticketId: String(ticket.id), appIndex: (Number(window.history.state?.appIndex) || 0) + 1 }, "", window.location.href);
       selectedTicketRef.current = ticket;
       setSelTicketState(ticket);
       return;
@@ -611,7 +611,9 @@ export default function HelpDesk() {
   useEffect(() => {
     if (!window.history.state?.appRoute && !window.history.state?.appBoundary) {
       window.history.replaceState({ appBoundary: true }, "", window.location.href);
-      window.history.pushState({ appRoute: true, view }, "", window.location.href);
+      window.history.pushState({ appRoute: true, view, appIndex: 0 }, "", window.location.href);
+    } else if (window.history.state?.appRoute && !Number.isInteger(window.history.state.appIndex)) {
+      window.history.replaceState({ ...window.history.state, appIndex: 0 }, "", window.location.href);
     }
     const restoreHistoryState = event => {
       const state = event.state;
@@ -629,6 +631,21 @@ export default function HelpDesk() {
     window.addEventListener("popstate", restoreHistoryState);
     return () => window.removeEventListener("popstate", restoreHistoryState);
   }, []);
+  useEffect(() => {
+    const handleBackspace = event => {
+      if (event.key !== "Backspace" || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const target = event.target;
+      if (target?.closest?.('input, textarea, [contenteditable]:not([contenteditable="false"]), [role="textbox"]')) return;
+      event.preventDefault();
+      if (window.history.state?.appRoute && Number(window.history.state.appIndex) > 0) {
+        window.history.back();
+      } else if (view !== "dashboard") {
+        switchView("dashboard");
+      }
+    };
+    window.addEventListener("keydown", handleBackspace);
+    return () => window.removeEventListener("keydown", handleBackspace);
+  }, [view]);
   const [pendingTicketStatus, setPendingTicketStatus] = useState(null);
   const [selProject, setSelProject] = useState(null);
   const [selAgent, setSelAgent] = useState(null);
@@ -3330,13 +3347,15 @@ export default function HelpDesk() {
               setTicketDateFrom={setTicketDateFrom}
               setTicketDateTo={setTicketDateTo}
               setSelTicket={setSelTicket}
-              activeAgeBand={activeAgeBand}
-              setActiveAgeBand={setActiveAgeBand}
             />
           )}
 
           {view === "open-age-tracker" && (currentUser?.role === "Admin" || currentUser?.role === "Manager") && (
-            <OpenTicketAgeView activeAgeBand={activeAgeBand} setSelTicket={setSelTicket} switchView={switchView} />
+            <OpenTicketAgeView setActiveAgeBand={setActiveAgeBand} switchView={switchView} />
+          )}
+
+          {view === "open-age-details" && (currentUser?.role === "Admin" || currentUser?.role === "Manager") && (
+            <OpenTicketAgeDetailsView activeAgeBand={activeAgeBand} setSelTicket={setSelTicket} switchView={switchView} />
           )}
 
           {view === "project-details" && (

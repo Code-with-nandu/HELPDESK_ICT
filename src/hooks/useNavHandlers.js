@@ -251,6 +251,7 @@ case "ticket_created":
     if (view === "dashboard") return "Dashboard";
     if (view === "new-dashboard") return "Dashboard";
     if (view === "open-age-tracker") return "Open Ticket Age Tracker";
+    if (view === "open-age-details") return "Open Ticket Age Tracker";
     if (view === "project-details") return "Project Details";
     if (view === "tickets") return cvd.label;
     if (view === "webcast") return "Webcast";
