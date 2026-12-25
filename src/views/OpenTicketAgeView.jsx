@@ -11,12 +11,13 @@ const ageBands = [
 const pageStyle = { fontFamily: "'DM Sans',Arial,sans-serif", color: "#17243a" };
 const backButtonStyle = { border: "1px solid #dbe3ee", borderRadius: 8, background: "#fff", color: "#2563eb", padding: "9px 12px", fontWeight: 600, cursor: "pointer" };
 
-function useOpenTicketAges() {
+function useOpenTicketAges(enabled = true) {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
   const [clock, setClock] = useState(Date.now());
 
   useEffect(() => {
+    if (!enabled) return undefined;
     let live = true;
     const refresh = () => axios.get(`${BASE_URL}/tickets/open-age`)
       .then(r => { if (live) { setData(r.data); setError(""); } })
@@ -25,13 +26,14 @@ function useOpenTicketAges() {
     const fetchTimer = setInterval(refresh, 30_000);
     const clockTimer = setInterval(() => setClock(Date.now()), 30_000);
     return () => { live = false; clearInterval(fetchTimer); clearInterval(clockTimer); };
-  }, []);
+  }, [enabled]);
 
   return { data, error, clock };
 }
 
-export function OpenTicketAgeView({ setActiveAgeBand, switchView }) {
-  const { data, error } = useOpenTicketAges();
+export function OpenTicketAgeView({ setActiveAgeBand, setSelTicket, switchView }) {
+  const { data, error, clock } = useOpenTicketAges();
+  const [selectedAgeBand, setSelectedAgeBand] = useState("under24");
 
   return <div style={pageStyle}>
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 18 }}>
@@ -39,14 +41,17 @@ export function OpenTicketAgeView({ setActiveAgeBand, switchView }) {
       <button type="button" onClick={() => Number(window.history.state?.appIndex) > 0 ? window.history.back() : switchView("new-dashboard")} style={backButtonStyle}>← Back to Dashboard</button>
     </div>
     <div style={{ color: "#8793a5", fontSize: 11, marginBottom: 12 }}>Elapsed time refreshes automatically</div>
-    <div className="nd-age-tabs">{ageBands.map(band => <button key={band.id} type="button" onClick={() => { setActiveAgeBand(band.id); switchView("open-age-details"); }} className="nd-age-tab" style={{ "--age-tone": band.tone, "--age-bg": band.bg }}><span>{band.label}</span><b>{data ? Number(data.counts?.[band.id] || 0).toLocaleString() : "—"}</b></button>)}</div>
-    {error && <div style={{ padding: 12, borderRadius: 9, background: "#fff7ed", color: "#9a3412", fontSize: 13 }}>{error}</div>}
-    <style>{`.nd-age-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.nd-age-tab{min-height:76px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:7px;padding:11px 13px;border:1px solid #e4e9f0;border-radius:10px;background:#fff;color:#607087;text-align:left;cursor:pointer;font:600 11px 'DM Sans',Arial,sans-serif}.nd-age-tab b{font-size:19px;color:#26364e}.nd-age-tab:hover{border-color:var(--age-tone);background:var(--age-bg)}@media(max-width:760px){.nd-age-tabs{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.nd-age-tab{min-height:68px;padding:10px}.nd-age-tab span{line-height:1.35}}`}</style>
+    <div className="nd-age-tabs">{ageBands.map(band => <button key={band.id} type="button" aria-pressed={selectedAgeBand === band.id} onClick={() => { setSelectedAgeBand(band.id); setActiveAgeBand(band.id); }} className={selectedAgeBand === band.id ? "nd-age-tab active" : "nd-age-tab"} style={{ "--age-tone": band.tone, "--age-bg": band.bg }}><span>{band.label}</span><b>{data ? Number(data.counts?.[band.id] || 0).toLocaleString() : "—"}</b></button>)}</div>
+    <div style={{ marginTop: 16 }}><OpenTicketAgeDetailsView embedded activeAgeBand={selectedAgeBand} sharedData={data} sharedError={error} sharedClock={clock} setSelTicket={setSelTicket} switchView={switchView} /></div>
+    <style>{`.nd-age-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.nd-age-tab{min-height:76px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:7px;padding:11px 13px;border:1px solid #e4e9f0;border-radius:10px;background:#fff;color:#607087;text-align:left;cursor:pointer;font:600 11px 'DM Sans',Arial,sans-serif}.nd-age-tab b{font-size:19px;color:#26364e}.nd-age-tab:hover,.nd-age-tab.active{border-color:var(--age-tone);background:var(--age-bg)}@media(max-width:760px){.nd-age-tabs{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.nd-age-tab{min-height:68px;padding:10px}.nd-age-tab span{line-height:1.35}}`}</style>
   </div>;
 }
 
-export function OpenTicketAgeDetailsView({ activeAgeBand, setSelTicket, switchView }) {
-  const { data, error, clock } = useOpenTicketAges();
+export function OpenTicketAgeDetailsView({ activeAgeBand, setSelTicket, switchView, embedded = false, sharedData, sharedError, sharedClock }) {
+  const polledData = useOpenTicketAges(!embedded);
+  const { data, error, clock } = embedded
+    ? { data: sharedData, error: sharedError, clock: sharedClock }
+    : polledData;
   const activeBand = ageBands.find(band => band.id === activeAgeBand) || ageBands[0];
   const tickets = (data?.tickets || []).filter(ticket => ticket.status === "Open" && ticket.ageBand === activeBand.id);
   const ageLabel = ticket => {
@@ -59,10 +64,10 @@ export function OpenTicketAgeDetailsView({ activeAgeBand, setSelTicket, switchVi
   const assignees = value => !Array.isArray(value) || !value.length ? "Unassigned" : value.map(person => typeof person === "string" ? person : person.name).filter(Boolean).join(", ");
 
   return <div style={pageStyle}>
-    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 18 }}>
+    {!embedded && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 18 }}>
       <div><h1 style={{ margin: 0, fontSize: 24 }}>Open Ticket Age Tracker</h1><div style={{ marginTop: 5, color: "#8793a5", fontSize: 12 }}>{activeBand.label}</div></div>
       <button type="button" onClick={() => Number(window.history.state?.appIndex) >= 2 ? window.history.go(-2) : switchView("new-dashboard")} style={backButtonStyle}>← Back to Dashboard</button>
-    </div>
+    </div>}
     {error && <div style={{ padding: 12, borderRadius: 9, background: "#fff7ed", color: "#9a3412", fontSize: 13 }}>{error}</div>}
     {!error && <div style={{ overflowX: "auto", background: "#fff", border: "1px solid #e8edf4", borderRadius: 12 }}>
       <table style={{ width: "100%", minWidth: 1080, borderCollapse: "collapse", fontSize: 12 }}>

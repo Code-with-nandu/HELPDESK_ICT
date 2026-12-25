@@ -2571,7 +2571,7 @@ export default function HelpDesk() {
 
         {/* New Ticket / Project buttons */}
         <div style={{ padding: "8px 8px 10px", display: "flex", flexDirection: "column", gap: 5 }}>
-          {(currentUser?.role === "Admin" || currentUser?.role === "Manager") && <button onClick={() => { switchView("project-details"); setProjectCreateSignal(n => n + 1); }} style={{ width: "100%", padding: "8px", borderRadius: 9, border: "1px solid #4c4774", background: "#292747", color: "#ddd7ff", fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: "'DM Sans',sans-serif" }}>+ New Project</button>}
+          {(currentUser?.role === "Admin" || currentUser?.role === "Manager") && <button onClick={() => { switchView("project-details"); setProjectCreateSignal(n => n + 1); }} onMouseEnter={e => { e.currentTarget.style.background = "#416ed6"; e.currentTarget.style.borderColor = "#416ed6"; }} onMouseLeave={e => { e.currentTarget.style.background = "#4f7fe8"; e.currentTarget.style.borderColor = "#4f7fe8"; }} style={{ width: "100%", padding: "8px", borderRadius: 9, border: "1px solid #4f7fe8", background: "#4f7fe8", color: "#fff", fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: "'DM Sans',sans-serif" }}>+ New Project</button>}
           <button onClick={() => { setForm({ ...emptyForm(), org: dashboardOrg !== "all" ? dashboardOrg : "" }); setShowNewTicket(true); }} style={{ width: "100%", padding: "8px", borderRadius: 9, border: "none", background: "linear-gradient(135deg,#3b82f6,#6366f1)", color: "#fff", fontSize: 12, fontWeight: 600, cursor: "pointer", fontFamily: "'DM Sans',sans-serif" }}>+ New Ticket</button>
         </div>
 
@@ -3351,7 +3351,7 @@ export default function HelpDesk() {
           )}
 
           {view === "open-age-tracker" && (currentUser?.role === "Admin" || currentUser?.role === "Manager") && (
-            <OpenTicketAgeView setActiveAgeBand={setActiveAgeBand} switchView={switchView} />
+            <OpenTicketAgeView setActiveAgeBand={setActiveAgeBand} setSelTicket={setSelTicket} switchView={switchView} />
           )}
 
           {view === "open-age-details" && (currentUser?.role === "Admin" || currentUser?.role === "Manager") && (
@@ -3361,7 +3361,7 @@ export default function HelpDesk() {
           {view === "project-details" && (
             <ProjectManagementView
               projects={projects} setProjects={setProjects} users={users}
-              orgs={orgs} departments={departments} currentUser={currentUser}
+              orgs={orgs} departments={departments} locations={locations} currentUser={currentUser}
               openCreate={projectCreateSignal} onCreateHandled={() => setProjectCreateSignal(0)}
               setCustomAlert={setCustomAlert}
             />
