@@ -42,9 +42,16 @@ export function NewDashboardView({ currentUser, projects = [], switchView, setTv
   }, [rangeDates.from, rangeDates.to]);
   useEffect(() => {
     let live = true;
-    const refresh = () => axios.get(`${BASE_URL}/tickets/paginated?status=Open&pastdue=1&limit=1&page=1`)
-      .then(r => { if (live) setOverdue(Number(r.data.total || 0)); })
-      .catch(() => {});
+    const refresh = () => axios.get(`${BASE_URL}/tickets/open-age`)
+      .then(r => {
+        if (live) {
+          const counts = r.data.counts || {};
+          const total = ["under24", "hours24to48", "hours48to72", "over72"]
+            .reduce((sum, band) => sum + Number(counts[band] || 0), 0);
+          setOverdue(total);
+        }
+      })
+      .catch(() => { if (live) setOverdue(null); });
     refresh();
     const timer = setInterval(refresh, 30_000);
     return () => { live = false; clearInterval(timer); };
