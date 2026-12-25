@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import axios from "axios";
 import { PROJECTS_API } from "../constants/api";
 
@@ -6,7 +6,6 @@ const emptyProject = user => ({ title:"", projectCode:"", org:"", department:"",
 const control = { width:"100%", boxSizing:"border-box", border:"1px solid #dce3ed", borderRadius:8, padding:"10px 11px", color:"#23334b", background:"#fff", font:"13px 'DM Sans',Arial,sans-serif" };
 const statuses=["Planning","Active","On Hold","Completed"];
 const priorities=["Critical","High","Medium","Low"];
-const projectVenues=["Amphitheater","Anamika Hall","Animal Care","Anugraha mandap","Aparna","Badri Vishala","Basava A-Block","Basava B-Block","Basava Bunglow-1","Basava Bunglow-2","Basava Bunglow-3","Basava Bunglow-4","Basava Bunglow-5","Basava C-Block","Central ICT","Dhyan Mandir","Gate-1","Gate-3","Gate-5","Gaushala","GFRC","GFRC New","Gokul","Gokul-2","Gurukul","Gurukul Devi Hall","Gurukul Ved Bhavan","Gurukul Yagnashala","Kaveri","Marketing Site","North East Boys Hostel","Nursery","Padmini","Preecast","Reception","RMC Plant","Sattva Site","Security","Sevak kutir","Shakti Kutir","Shankara","Shankara-2","SSRPL Office","SSRVM-Collage","SSRVM-Hospital","SSRVM-School","Time Square","TKD","TKD Kutir","Vasuki","VM","Vrindavan","Yagnashala A-Block","Yagnashala B-Block","Yagnashala C-Block","Yagnashala D-Block"];
 const projectStatus=p=>p.status==="Closed"?"Completed":p.status==="Open"?"Active":p.status;
 const allowedProjects=(user,projects)=>["Admin","Super Admin","Manager"].includes(user?.role)?projects:projects.filter(p=>p.reportedBy===user?.name||Number(p.projectManagerId)===Number(user?.id)||(p.assignees||[]).some(a=>Number(a.id)===Number(user?.id))||(p.team||[]).some(a=>Number(typeof a==="object"?a.id:a)===Number(user?.id)));
 
@@ -14,6 +13,7 @@ export function ProjectManagementView({ projects, setProjects, users, orgs, depa
   const [search,setSearch]=useState(""); const [status,setStatus]=useState("All statuses"); const [org,setOrg]=useState("All organizations"); const [department,setDepartment]=useState("All departments");
   const [formOpen,setFormOpen]=useState(false); const [editing,setEditing]=useState(null); const [form,setForm]=useState(emptyProject(currentUser)); const [selected,setSelected]=useState(null); const [saving,setSaving]=useState(false);
   const [locationSearch,setLocationSearch]=useState(""); const [showLocationDropdown,setShowLocationDropdown]=useState(false);
+  const locationInputRef=useRef(null); const firstLocationOptionRef=useRef(null);
   React.useEffect(()=>{ if(openCreate){setLocationSearch("");setShowLocationDropdown(false);setEditing(null);setForm(emptyProject(currentUser));setFormOpen(true);onCreateHandled?.();} },[openCreate,currentUser,onCreateHandled]);
   const accessible=useMemo(()=>allowedProjects(currentUser,projects),[currentUser,projects]);
   const visible=useMemo(()=>accessible.filter(p=>{
@@ -22,9 +22,9 @@ export function ProjectManagementView({ projects, setProjects, users, orgs, depa
       (status==="All statuses"||projectStatus(p)===status) && (org==="All organizations"||p.org===org) && (department==="All departments"||p.department===department);
   }),[accessible,search,status,org,department]);
   const scopedDepartments=departments.filter(d=>!form.org||d.orgName===form.org);
-  const projectLocationOptions=[...new Set([...projectVenues,...locations.map(location=>location.name),form.location].filter(Boolean))];
-  const filteredLocationOptions=projectLocationOptions.filter(name=>!locationSearch||name.toLowerCase().includes(locationSearch.toLowerCase()));
+  const filteredLocationOptions=locations.filter(location=>location.name&&(!locationSearch||location.name.toLowerCase().includes(locationSearch.toLowerCase())));
   const allowed=["Admin","Super Admin","Manager"].includes(currentUser?.role);
+  const selectLocation=location=>{setForm(current=>({...current,location:location.name}));setShowLocationDropdown(false);setLocationSearch("");locationInputRef.current?.blur();};
   const beginCreate=()=>{setLocationSearch("");setShowLocationDropdown(false);setEditing(null);setForm(emptyProject(currentUser));setFormOpen(true);};
   const beginEdit=p=>{setLocationSearch("");setShowLocationDropdown(false);setSelected(null);setEditing(p);setForm({...emptyProject(currentUser),...p,projectCode:p.projectCode||p.id,projectManagerId:String(p.projectManagerId||users.find(u=>u.name===p.owner)?.id||""),expectedEndDate:p.dueDate?String(p.dueDate).slice(0,10):"",teamMembers:Array.isArray(p.teamMembers)?p.teamMembers.map(x=>String(x.id)):Array.isArray(p.assignees)?p.assignees.map(x=>String(x.id)):[]});setFormOpen(true);};
   const submit=async e=>{e.preventDefault();if(!form.title.trim()||!form.org){setCustomAlert({show:true,message:"Project name and organization are required.",type:"error"});return;}setSaving(true);try{
@@ -46,10 +46,10 @@ export function ProjectManagementView({ projects, setProjects, users, orgs, depa
       <label>{label("Organization",true)}<select required style={control} value={form.org||""} onChange={e=>setForm({...form,org:e.target.value,department:""})}><option value="">Select organization</option>{orgs.map(o=><option key={o.id} value={o.name}>{o.name}</option>)}</select></label><label>{label("Department")}<select style={control} value={form.department||""} onChange={e=>setForm({...form,department:e.target.value})}><option value="">Select department</option>{scopedDepartments.map(d=><option key={d.id} value={d.name}>{d.name}</option>)}</select></label>
       <label>{label("Project Manager")}<select style={control} value={form.projectManagerId||""} onChange={e=>setForm({...form,projectManagerId:e.target.value})}><option value="">Select manager</option>{users.filter(u=>u.active!==false).map(u=><option key={u.id} value={u.id}>{u.name} · {u.role}</option>)}</select></label><label>{label("Project Priority")}<select style={control} value={form.priority||"Medium"} onChange={e=>setForm({...form,priority:e.target.value})}>{priorities.map(x=><option key={x}>{x}</option>)}</select></label>
       <label>{label("Project Status")}<select style={control} value={projectStatus(form)||"Planning"} onChange={e=>setForm({...form,status:e.target.value})}>{statuses.map(x=><option key={x}>{x}</option>)}</select></label><label>{label("Location / Venue")}<div style={{position:"relative"}}>
-        <input type="text" placeholder="Search location..." value={locationSearch || form.location || ""} onChange={e=>{setLocationSearch(e.target.value);setShowLocationDropdown(true)}} onFocus={()=>{setLocationSearch("");setShowLocationDropdown(true)}} style={control}/>
+        <input ref={locationInputRef} type="text" placeholder="Search location..." value={locationSearch || form.location || ""} onChange={e=>{setLocationSearch(e.target.value);setShowLocationDropdown(true)}} onFocus={()=>{setLocationSearch("");setShowLocationDropdown(true)}} onKeyDown={e=>{if(e.key==="ArrowDown"){e.preventDefault();firstLocationOptionRef.current?.focus()}}} style={control}/>
         {showLocationDropdown&&<><div style={{position:"fixed",inset:0,zIndex:199}} onClick={()=>{setShowLocationDropdown(false);setLocationSearch("")}}/><div style={{position:"absolute",top:"calc(100% + 3px)",left:0,right:0,background:"#fff",border:"1.5px solid #e2e8f0",borderRadius:8,zIndex:200,boxShadow:"0 4px 12px rgba(0,0,0,.1)",maxHeight:200,overflowY:"auto"}}>
-          <div style={{padding:8,borderBottom:"1px solid #f1f5f9",position:"sticky",top:0,background:"#fff"}}><input type="text" placeholder="Search locations..." value={locationSearch} onChange={e=>setLocationSearch(e.target.value)} onClick={e=>e.stopPropagation()} autoFocus style={{...control,fontSize:12}}/></div>
-          {filteredLocationOptions.map(name=><div key={name} onMouseDown={e=>e.preventDefault()} onClick={()=>{setForm({...form,location:name});setShowLocationDropdown(false);setLocationSearch("")}} style={{padding:"10px 12px",cursor:"pointer",borderBottom:"1px solid #f1f5f9",backgroundColor:form.location===name?"#eff6ff":"transparent",transition:"background .15s"}}><div style={{fontSize:12,fontWeight:600}}>{name}</div></div>)}
+          <div style={{padding:8,borderBottom:"1px solid #f1f5f9",position:"sticky",top:0,background:"#fff"}}><input type="text" placeholder="Search locations..." value={locationSearch} onChange={e=>setLocationSearch(e.target.value)} onClick={e=>e.stopPropagation()} onKeyDown={e=>{if(e.key==="ArrowDown"){e.preventDefault();firstLocationOptionRef.current?.focus()}}} style={{...control,fontSize:12}}/></div>
+          {filteredLocationOptions.map((location,index)=><button ref={index===0?firstLocationOptionRef:null} type="button" key={location.id} onMouseDown={e=>e.preventDefault()} onClick={()=>selectLocation(location)} style={{display:"block",width:"100%",padding:"10px 12px",border:0,borderBottom:"1px solid #f1f5f9",cursor:"pointer",textAlign:"left",backgroundColor:form.location===location.name?"#eff6ff":"transparent",transition:"background .15s"}}><div style={{fontSize:12,fontWeight:600,color:"#23334b"}}>{location.name}</div></button>)}
           {!filteredLocationOptions.length&&<div style={{padding:12,textAlign:"center",fontSize:12,color:"#94a3b8"}}>No locations found</div>}
         </div></>}
       </div></label>
