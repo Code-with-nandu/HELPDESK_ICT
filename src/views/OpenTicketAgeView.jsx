@@ -34,11 +34,31 @@ function useOpenTicketAges(enabled = true) {
 export function OpenTicketAgeView({ setActiveAgeBand, setSelTicket, switchView }) {
   const { data, error, clock } = useOpenTicketAges();
   const [selectedAgeBand, setSelectedAgeBand] = useState("under24");
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [rulesHovered, setRulesHovered] = useState(false);
+  const showRules = rulesOpen || rulesHovered;
 
   return <div style={pageStyle}>
+    <div onMouseEnter={() => setRulesHovered(true)} onMouseLeave={() => setRulesHovered(false)}>
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 18 }}>
-      <h1 style={{ margin: 0, fontSize: 24 }}>Overdue Ticket</h1>
+      <button type="button" aria-expanded={showRules} aria-controls="overdue-ticket-rules" onFocus={() => setRulesHovered(true)} onBlur={() => setRulesHovered(false)} onClick={() => { if (rulesOpen) { setRulesOpen(false); setRulesHovered(false); } else setRulesOpen(true); }} style={{ margin: 0, padding: 0, border: 0, background: "none", color: "inherit", font: "inherit", fontSize: 24, fontWeight: 700, cursor: "pointer", textAlign: "left" }}>Overdue Ticket</button>
       <button type="button" onClick={() => Number(window.history.state?.appIndex) > 0 ? window.history.back() : switchView("new-dashboard")} style={backButtonStyle}>← Back to Dashboard</button>
+    </div>
+    <div id="overdue-ticket-rules" aria-hidden={!showRules} style={{ display: "grid", gridTemplateRows: showRules ? "1fr" : "0fr", opacity: showRules ? 1 : 0, transition: "grid-template-rows 220ms ease, opacity 180ms ease", marginBottom: showRules ? 16 : 0 }}>
+      <div style={{ minHeight: 0, overflow: "hidden" }}>
+        <section aria-label="Overdue Ticket calculation rules" style={{ padding: "15px 17px", border: "1px solid #e2e8f0", borderRadius: 12, background: "#fff", boxShadow: "0 3px 12px rgba(24,48,86,.035)" }}>
+          <h2 style={{ margin: "0 0 10px", fontSize: 14, color: "#26364e" }}>Overdue Ticket – Calculation Rules (IST)</h2>
+          <ul style={{ margin: 0, paddingLeft: 19, display: "grid", gap: 6, color: "#526075", fontSize: 12, lineHeight: 1.5 }}>
+            <li>Tickets remain under Open Tickets until the next calendar day ends at midnight (12:00 AM). (IST – Asia/Kolkata).</li>
+            <li>Only tickets that are still in Open status move to Overdue Tickets.</li>
+          </ul>
+          <div style={{ marginTop: 11, padding: "9px 11px", borderRadius: 8, background: "#f8fafc", color: "#526075", fontSize: 12, lineHeight: 1.55 }}>
+            <b style={{ color: "#26364e" }}>Example: ticket created on 25/12/2026</b><br />
+            25/12/2026: remains Open · 26/12/2026: remains Open throughout the day · 27/12/2026 at 12:00 AM: if still Open, moves to Overdue Tickets.
+          </div>
+        </section>
+      </div>
+    </div>
     </div>
     <div style={{ color: "#8793a5", fontSize: 11, marginBottom: 12 }}>Elapsed time refreshes automatically</div>
     <div className="nd-age-tabs">{ageBands.map(band => <button key={band.id} type="button" aria-pressed={selectedAgeBand === band.id} onClick={() => { setSelectedAgeBand(band.id); setActiveAgeBand(band.id); }} className={selectedAgeBand === band.id ? "nd-age-tab active" : "nd-age-tab"} style={{ "--age-tone": band.tone, "--age-bg": band.bg }}><span>{band.label}</span><b>{data ? Number(data.counts?.[band.id] || 0).toLocaleString() : "—"}</b></button>)}</div>
