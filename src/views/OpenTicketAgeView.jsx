@@ -3,10 +3,10 @@ import axios from "axios";
 import { BASE_URL } from "../constants/api";
 
 const ageBands = [
-  { id: "under24", label: "Open Less Than 24 Hours", tone: "#16835d", bg: "#ecfdf5" },
-  { id: "hours24to48", label: "Open 24–48 Hours", tone: "#2563eb", bg: "#eff6ff" },
-  { id: "hours48to72", label: "Open 48–72 Hours", tone: "#c47a08", bg: "#fffbeb" },
-  { id: "over72", label: "Open More Than 72 Hours", tone: "#dc4c4c", bg: "#fef2f2" },
+  { id: "under24", label: "Overdue Less Than 24 Hours", tone: "#16835d", bg: "#ecfdf5" },
+  { id: "hours24to48", label: "Overdue 24–48 Hours", tone: "#2563eb", bg: "#eff6ff" },
+  { id: "hours48to72", label: "Overdue 48–72 Hours", tone: "#c47a08", bg: "#fffbeb" },
+  { id: "over72", label: "Overdue More Than 72 Hours", tone: "#dc4c4c", bg: "#fef2f2" },
 ];
 const pageStyle = { fontFamily: "'DM Sans',Arial,sans-serif", color: "#17243a" };
 const backButtonStyle = { border: "1px solid #dbe3ee", borderRadius: 8, background: "#fff", color: "#2563eb", padding: "9px 12px", fontWeight: 600, cursor: "pointer" };
@@ -37,7 +37,7 @@ export function OpenTicketAgeView({ setActiveAgeBand, setSelTicket, switchView }
 
   return <div style={pageStyle}>
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 18 }}>
-      <h1 style={{ margin: 0, fontSize: 24 }}>Open Ticket Age Tracker</h1>
+      <h1 style={{ margin: 0, fontSize: 24 }}>Overdue Ticket</h1>
       <button type="button" onClick={() => Number(window.history.state?.appIndex) > 0 ? window.history.back() : switchView("new-dashboard")} style={backButtonStyle}>← Back to Dashboard</button>
     </div>
     <div style={{ color: "#8793a5", fontSize: 11, marginBottom: 12 }}>Elapsed time refreshes automatically</div>
@@ -65,7 +65,7 @@ export function OpenTicketAgeDetailsView({ activeAgeBand, setSelTicket, switchVi
 
   return <div style={pageStyle}>
     {!embedded && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 18 }}>
-      <div><h1 style={{ margin: 0, fontSize: 24 }}>Open Ticket Age Tracker</h1><div style={{ marginTop: 5, color: "#8793a5", fontSize: 12 }}>{activeBand.label}</div></div>
+      <div><h1 style={{ margin: 0, fontSize: 24 }}>Overdue Ticket</h1><div style={{ marginTop: 5, color: "#8793a5", fontSize: 12 }}>{activeBand.label}</div></div>
       <button type="button" onClick={() => Number(window.history.state?.appIndex) >= 2 ? window.history.go(-2) : switchView("new-dashboard")} style={backButtonStyle}>← Back to Dashboard</button>
     </div>}
     {error && <div style={{ padding: 12, borderRadius: 9, background: "#fff7ed", color: "#9a3412", fontSize: 13 }}>{error}</div>}
