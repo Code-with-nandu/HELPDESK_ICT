@@ -2,7 +2,12 @@ import React, { useMemo, useRef, useState } from "react";
 import axios from "axios";
 import { PROJECTS_API } from "../constants/api";
 
-const emptyProject = user => ({ title:"", projectCode:"", org:"", department:"", projectManagerId:"", description:"", priority:"Medium", status:"Planning", startDate:"", expectedEndDate:"", teamMembers:[], location:"", remarks:"", reportedBy:user?.name||"" });
+const todayInIST = () => {
+  const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
+  const date = Object.fromEntries(parts.map(part => [part.type, part.value]));
+  return `${date.year}-${date.month}-${date.day}`;
+};
+const emptyProject = user => ({ title:"", projectCode:"", org:"", department:"", projectManagerId:"", description:"", priority:"Medium", status:"Planning", startDate:todayInIST(), expectedEndDate:"", teamMembers:[], location:"", remarks:"", reportedBy:user?.name||"" });
 const control = { width:"100%", boxSizing:"border-box", border:"1px solid #dce3ed", borderRadius:8, padding:"10px 11px", color:"#23334b", background:"#fff", font:"13px 'DM Sans',Arial,sans-serif" };
 const statuses=["Planning","Active","On Hold","Completed"];
 const priorities=["Critical","High","Medium","Low"];
