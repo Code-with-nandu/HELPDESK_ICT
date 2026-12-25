@@ -76,7 +76,9 @@ export function OpenTicketAgeDetailsView({ activeAgeBand, setSelTicket, switchVi
   const tickets = (data?.tickets || []).filter(ticket => ticket.status === "Open" && ticket.ageBand === activeBand.id);
   const ageLabel = ticket => {
     const createdAt = new Date(ticket.createdAt).getTime();
-    const elapsedMs = Math.max(0, clock - createdAt);
+    const eligibleAt = new Date(ticket.eligibleAt).getTime();
+    const ageStart = Number.isNaN(eligibleAt) ? createdAt : eligibleAt;
+    const elapsedMs = Math.max(0, clock - ageStart);
     const totalHours = Math.floor(elapsedMs / 3_600_000);
     const minutes = Math.floor((elapsedMs % 3_600_000) / 60_000);
     return totalHours > 72 ? `${Math.floor(totalHours / 24)} days ${totalHours % 24} hours` : `${totalHours} hours ${minutes} min`;

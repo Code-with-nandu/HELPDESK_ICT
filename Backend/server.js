@@ -1443,7 +1443,7 @@ app.get("/api/tickets/open-age", async (req, res) => {
         const counts = { under24: 0, hours24to48: 0, hours48to72: 0, over72: 0 };
         const rows = tickets.flatMap(ticket => {
             const age = getOpenTicketAge(ticket, serverNow);
-            if (!age) return [];
+            if (!age || !age.ageBand) return [];
             counts[age.ageBand]++;
             const row = ticket.get({ plain: true });
             return [{ ...row, ...age }];
