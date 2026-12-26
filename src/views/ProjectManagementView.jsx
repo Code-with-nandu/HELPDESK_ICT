@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from "react";
 import axios from "axios";
 import { PROJECTS_API } from "../constants/api";
+import { Avatar } from "../components/UIComponents";
 
 const todayInIST = () => {
   const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date());
@@ -18,8 +19,9 @@ export function ProjectManagementView({ projects, setProjects, users, orgs, depa
   const [search,setSearch]=useState(""); const [status,setStatus]=useState("All statuses"); const [org,setOrg]=useState("All organizations"); const [department,setDepartment]=useState("All departments");
   const [formOpen,setFormOpen]=useState(false); const [editing,setEditing]=useState(null); const [form,setForm]=useState(emptyProject(currentUser)); const [selected,setSelected]=useState(null); const [saving,setSaving]=useState(false);
   const [locationSearch,setLocationSearch]=useState(""); const [showLocationDropdown,setShowLocationDropdown]=useState(false);
+  const [teamSearch,setTeamSearch]=useState(""); const [showTeamDropdown,setShowTeamDropdown]=useState(false);
   const locationInputRef=useRef(null); const firstLocationOptionRef=useRef(null);
-  React.useEffect(()=>{ if(openCreate){setLocationSearch("");setShowLocationDropdown(false);setEditing(null);setForm(emptyProject(currentUser));setFormOpen(true);onCreateHandled?.();} },[openCreate,currentUser,onCreateHandled]);
+  React.useEffect(()=>{ if(openCreate){setLocationSearch("");setShowLocationDropdown(false);setTeamSearch("");setShowTeamDropdown(false);setEditing(null);setForm(emptyProject(currentUser));setFormOpen(true);onCreateHandled?.();} },[openCreate,currentUser,onCreateHandled]);
   const accessible=useMemo(()=>allowedProjects(currentUser,projects),[currentUser,projects]);
   const visible=useMemo(()=>accessible.filter(p=>{
     const q=search.trim().toLowerCase();
@@ -29,9 +31,12 @@ export function ProjectManagementView({ projects, setProjects, users, orgs, depa
   const scopedDepartments=departments.filter(d=>!form.org||d.orgName===form.org);
   const filteredLocationOptions=locations.filter(location=>location.name&&(!locationSearch||location.name.toLowerCase().includes(locationSearch.toLowerCase())));
   const allowed=["Admin","Super Admin","Manager"].includes(currentUser?.role);
+  const selectedTeamMembers=(form.teamMembers||[]).map(id=>users.find(user=>String(id)===String(user.id))).filter(Boolean);
+  const toggleTeamMember=user=>setForm(current=>{const memberIds=(current.teamMembers||[]).map(String);const id=String(user.id);return {...current,teamMembers:memberIds.includes(id)?memberIds.filter(memberId=>memberId!==id):[...memberIds,id]}});
   const selectLocation=location=>{setForm(current=>({...current,location:location.name}));setShowLocationDropdown(false);setLocationSearch("");locationInputRef.current?.blur();};
-  const beginCreate=()=>{setLocationSearch("");setShowLocationDropdown(false);setEditing(null);setForm(emptyProject(currentUser));setFormOpen(true);};
-  const beginEdit=p=>{setLocationSearch("");setShowLocationDropdown(false);setSelected(null);setEditing(p);setForm({...emptyProject(currentUser),...p,projectCode:p.projectCode||p.id,projectManagerId:String(p.projectManagerId||users.find(u=>u.name===p.owner)?.id||""),expectedEndDate:p.dueDate?String(p.dueDate).slice(0,10):"",teamMembers:Array.isArray(p.teamMembers)?p.teamMembers.map(x=>String(x.id)):Array.isArray(p.assignees)?p.assignees.map(x=>String(x.id)):[]});setFormOpen(true);};
+  const canAssignTeam=["Admin","Manager"].includes(currentUser?.role);
+  const beginCreate=()=>{setLocationSearch("");setShowLocationDropdown(false);setTeamSearch("");setShowTeamDropdown(false);setEditing(null);setForm(emptyProject(currentUser));setFormOpen(true);};
+  const beginEdit=p=>{setLocationSearch("");setShowLocationDropdown(false);setTeamSearch("");setShowTeamDropdown(false);setSelected(null);setEditing(p);const savedMembers=Array.isArray(p.assignees)?p.assignees:Array.isArray(p.teamMembers)?p.teamMembers:[];setForm({...emptyProject(currentUser),...p,projectCode:p.projectCode||p.id,projectManagerId:String(p.projectManagerId||users.find(u=>u.name===p.owner)?.id||""),expectedEndDate:p.dueDate?String(p.dueDate).slice(0,10):"",teamMembers:savedMembers.map(member=>String(typeof member==="object"?member.id:member)).filter(id=>id!=="undefined"&&id!=="null")});setFormOpen(true);};
   const submit=async e=>{e.preventDefault();if(!form.title.trim()||!form.org){setCustomAlert({show:true,message:"Project name and organization are required.",type:"error"});return;}setSaving(true);try{
     const members=users.filter(u=>form.teamMembers.includes(String(u.id))).map(u=>({id:u.id,name:u.name,role:u.role}));
     const payload={...form,title:form.title.trim(),teamMembers:form.teamMembers,assignees:members,team:members,projectManagerId:form.projectManagerId?Number(form.projectManagerId):null,projectCode:form.projectCode.trim()||undefined};
@@ -59,7 +64,20 @@ export function ProjectManagementView({ projects, setProjects, users, orgs, depa
         </div></>}
       </div></label>
       <label>{label("Start Date")}<input type="date" style={control} value={form.startDate||""} onChange={e=>setForm({...form,startDate:e.target.value})}/></label><label>{label("Expected End Date")}<input type="date" style={control} value={form.expectedEndDate||""} onChange={e=>setForm({...form,expectedEndDate:e.target.value})}/></label>
-      <label style={{gridColumn:"1/-1"}}>{label("Project Description")}<textarea rows="3" style={{...control,resize:"vertical"}} value={form.description||""} onChange={e=>setForm({...form,description:e.target.value})}/></label><label style={{gridColumn:"1/-1"}}>{label("Team Members")}<select multiple style={{...control,minHeight:94}} value={form.teamMembers||[]} onChange={e=>setForm({...form,teamMembers:Array.from(e.target.selectedOptions,o=>o.value)})}>{users.filter(u=>u.active!==false).map(u=><option key={u.id} value={String(u.id)}>{u.name} · {u.role}</option>)}</select><small style={{display:"block",marginTop:4,color:"#8995a5"}}>Use Ctrl or Command to select multiple people.</small></label><label style={{gridColumn:"1/-1"}}>{label("Remarks")}<textarea rows="2" style={{...control,resize:"vertical"}} value={form.remarks||""} onChange={e=>setForm({...form,remarks:e.target.value})}/></label>
+      <label style={{gridColumn:"1/-1"}}>{label("Project Description")}<textarea rows="3" style={{...control,resize:"vertical"}} value={form.description||""} onChange={e=>setForm({...form,description:e.target.value})}/></label><label style={{gridColumn:"1/-1"}}>{label("Team Members")}
+        {canAssignTeam ? <div style={{position:"relative"}}>
+          <div onClick={()=>{setShowTeamDropdown(value=>!value);setTeamSearch("")}} style={{...control,cursor:"pointer",minHeight:40,display:"flex",alignItems:"center",flexWrap:"wrap",gap:5,padding:selectedTeamMembers.length?"6px 10px":"9px 12px"}}>
+            {!selectedTeamMembers.length&&<span style={{color:"#94a3b8"}}>Click to assign team members…</span>}
+            {selectedTeamMembers.map(user=><span key={user.id} style={{display:"flex",alignItems:"center",gap:4,padding:"2px 6px 2px 3px",background:"#dbeafe",color:"#1d4ed8",borderRadius:99,fontSize:12,fontWeight:600}}><Avatar name={user.name} size={17}/>{user.name.split(" ")[0]}<span onClick={event=>{event.stopPropagation();toggleTeamMember(user)}} style={{cursor:"pointer",fontWeight:700,marginLeft:2}}>×</span></span>)}
+            <span style={{marginLeft:"auto",color:"#94a3b8",fontSize:11}}>▾</span>
+          </div>
+          {showTeamDropdown&&<><div style={{position:"fixed",inset:0,zIndex:199}} onClick={()=>{setShowTeamDropdown(false);setTeamSearch("")}}/><div style={{position:"absolute",top:"calc(100% + 3px)",left:0,right:0,background:"#fff",border:"1.5px solid #e2e8f0",borderRadius:10,zIndex:200,boxShadow:"0 8px 24px rgba(0,0,0,0.12)",overflow:"hidden"}}>
+            <div style={{padding:7,borderBottom:"1px solid #f1f5f9"}}><input style={{...control,fontSize:13}} placeholder="Search agents…" value={teamSearch} onChange={event=>setTeamSearch(event.target.value)} onClick={event=>event.stopPropagation()} autoFocus/></div>
+            {users.filter(user=>user.active&&user.name.toLowerCase().includes(teamSearch.toLowerCase())).map(user=>{const isSelected=(form.teamMembers||[]).some(id=>String(id)===String(user.id));return <div key={user.id} onClick={()=>{toggleTeamMember(user);setShowTeamDropdown(false);setTeamSearch("")}} style={{display:"flex",alignItems:"center",gap:9,padding:"8px 13px",cursor:"pointer",background:isSelected?"#eff6ff":"#fff"}}><Avatar name={user.name} size={26}/><div style={{flex:1}}><div style={{fontSize:13,fontWeight:600}}>{user.name}</div><div style={{fontSize:11,color:"#94a3b8"}}>{user.role}</div></div>{isSelected&&<span style={{color:"#3b82f6",fontWeight:700}}>✓</span>}</div>})}
+            {!users.some(user=>user.active&&user.name.toLowerCase().includes(teamSearch.toLowerCase()))&&<div style={{padding:12,textAlign:"center",fontSize:12,color:"#94a3b8"}}>No available users</div>}
+          </div></>}
+        </div> : <div style={{padding:"10px 12px",background:"#eff6ff",border:"1.5px solid #bfdbfe",borderRadius:8,color:"#1d4ed8",fontSize:13}}>Only Admins and Managers can assign users. Please create the project first, then assign team members in project details.</div>}
+      </label><label style={{gridColumn:"1/-1"}}>{label("Remarks")}<textarea rows="2" style={{...control,resize:"vertical"}} value={form.remarks||""} onChange={e=>setForm({...form,remarks:e.target.value})}/></label>
       </div><div style={{display:"flex",justifyContent:"flex-end",gap:8,marginTop:17,borderTop:"1px solid #eef1f5",paddingTop:14}}><button type="button" onClick={()=>setFormOpen(false)} style={{border:"1px solid #dce3ed",borderRadius:8,padding:"9px 14px",background:"#fff",color:"#59677c",fontWeight:600,cursor:"pointer"}}>Cancel</button><button disabled={saving} style={{border:0,borderRadius:8,padding:"9px 15px",background:"linear-gradient(135deg,#4f7fe8,#635bce)",color:"#fff",fontWeight:700,cursor:"pointer",opacity:saving ? 0.7 : 1}}>{saving?"Saving…":editing?"Save Changes":"Create Project"}</button></div></form></div>}
   </div>;
 }
