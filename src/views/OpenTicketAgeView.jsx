@@ -23,8 +23,8 @@ function useOpenTicketAges(enabled = true) {
       .then(r => { if (live) { setData(r.data); setError(""); } })
       .catch(() => { if (live) setError("Open tickets could not be loaded."); });
     refresh();
-    const fetchTimer = setInterval(refresh, 30_000);
-    const clockTimer = setInterval(() => setClock(Date.now()), 30_000);
+    const fetchTimer = setInterval(refresh, 5_000);
+    const clockTimer = setInterval(() => setClock(Date.now()), 5_000);
     return () => { live = false; clearInterval(fetchTimer); clearInterval(clockTimer); };
   }, [enabled]);
 
@@ -49,12 +49,12 @@ export function OpenTicketAgeView({ setActiveAgeBand, setSelTicket, switchView }
         <section aria-label="Overdue Ticket calculation rules" style={{ padding: "15px 17px", border: "1px solid #e2e8f0", borderRadius: 12, background: "#fff", boxShadow: "0 3px 12px rgba(24,48,86,.035)" }}>
           <h2 style={{ margin: "0 0 10px", fontSize: 14, color: "#26364e" }}>Overdue Ticket – Calculation Rules (IST)</h2>
           <ul style={{ margin: 0, paddingLeft: 19, display: "grid", gap: 6, color: "#526075", fontSize: 12, lineHeight: 1.5 }}>
-            <li>Tickets remain under Open Tickets until the next calendar day ends at midnight (12:00 AM). (IST – Asia/Kolkata).</li>
+            <li>Tickets remain under Open Tickets for exactly 24 hours from their Created At timestamp (Asia/Kolkata).</li>
             <li>Only tickets that are still in Open status move to Overdue Tickets.</li>
           </ul>
           <div style={{ marginTop: 11, padding: "9px 11px", borderRadius: 8, background: "#f8fafc", color: "#526075", fontSize: 12, lineHeight: 1.55 }}>
-            <b style={{ color: "#26364e" }}>Example: ticket created on 25/12/2026</b><br />
-            25/12/2026: remains Open · 26/12/2026: remains Open throughout the day · 27/12/2026 at 12:00 AM: if still Open, moves to Overdue Tickets.
+            <b style={{ color: "#26364e" }}>Example: ticket created on 26/12/2026 at 08:00 AM IST</b><br />
+            26/12/2026: remains Open · 27/12/2026 before 08:00 AM: remains Open · 27/12/2026 at 08:00 AM: moves to Overdue Tickets if still Open.
           </div>
         </section>
       </div>
@@ -101,7 +101,7 @@ export function OpenTicketAgeDetailsView({ activeAgeBand, setSelTicket, switchVi
           <td style={{ padding: "11px 9px", borderBottom: "1px solid #f0f2f6" }}>{ticket.department || "—"}</td>
           <td style={{ padding: "11px 9px", borderBottom: "1px solid #f0f2f6", minWidth: 120 }}>{assignees(ticket.assignees)}</td>
           <td style={{ padding: "11px 9px", borderBottom: "1px solid #f0f2f6" }}>{ticket.reportedBy || "—"}</td>
-          <td style={{ padding: "11px 9px", borderBottom: "1px solid #f0f2f6", whiteSpace: "nowrap" }}>{new Date(ticket.createdAt).toLocaleString()}</td>
+          <td style={{ padding: "11px 9px", borderBottom: "1px solid #f0f2f6", whiteSpace: "nowrap" }}>{new Date(ticket.createdAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })} IST</td>
           <td style={{ padding: "11px 9px", borderBottom: "1px solid #f0f2f6", fontWeight: 700, color: activeBand.tone, whiteSpace: "nowrap" }}>{ageLabel(ticket)}</td>
           <td style={{ padding: "11px 9px", borderBottom: "1px solid #f0f2f6" }}>{ticket.priority || "Standard"}</td>
           <td style={{ padding: "11px 9px", borderBottom: "1px solid #f0f2f6" }}>{ticket.status}</td>

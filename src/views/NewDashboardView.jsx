@@ -53,7 +53,7 @@ export function NewDashboardView({ currentUser, projects = [], switchView, setTv
       })
       .catch(() => { if (live) setOverdue(null); });
     refresh();
-    const timer = setInterval(refresh, 30_000);
+    const timer = setInterval(refresh, 5_000);
     return () => { live = false; clearInterval(timer); };
   }, []);
   const counts = stats?.counts || {};

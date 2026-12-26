@@ -86,3 +86,65 @@ Only tickets that are still in Open status move to Overdue Tickets.
 Example: ticket created on 26/12/2026 at 8 am 
 26/12/2026: remains Open · 26/12/2026: remains Open throughout the day · 27/12/2026 at 08:00 AM: if still Open, moves to Overdue Tickets.
  create a promt for me newoverdie tickt rule 
+
+# rearange the uI DeskFlow · Project Management Create New Project page
+
+"Project Header Name
+Generated if left blank"
+Remove this part 
+
+Then rearrange the uI
+#Left side 
+Project Name *
+Project Manager
+Team Members
+Start date 
+# Rigt Side :
+Organization *
+Select department
+Select organization
+End date 
+
+#Full Para 
+Project status 
+Project description
+
+Remarks 
+
+remaing are same 
+
+prompt are requerd
+
+
+
+
+
+
+
+Department
+
+
+
+
+Select manager
+Project Priority
+
+Medium
+Project Status
+
+Planning
+Location / Venue
+Search location...
+Start Date
+
+26-12-2026
+Expected End Date
+
+dd-mm-yyyy
+Project Description
+
+Team Members
+Click to assign team members…
+▾
+Remarks
+

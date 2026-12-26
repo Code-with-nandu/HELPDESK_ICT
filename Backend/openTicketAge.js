@@ -1,14 +1,9 @@
 const HOUR_MS = 60 * 60 * 1000;
-const IST_OFFSET_MS = 330 * 60 * 1000;
 
 function getISTOverdueEligibilityTime(createdAt) {
     const created = new Date(createdAt);
     if (Number.isNaN(created.getTime())) return null;
-    const parts = new Intl.DateTimeFormat("en-CA", {
-        timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit",
-    }).formatToParts(created);
-    const values = Object.fromEntries(parts.map(part => [part.type, part.value]));
-    return new Date(Date.UTC(Number(values.year), Number(values.month) - 1, Number(values.day) + 2) - IST_OFFSET_MS);
+    return new Date(created.getTime() + 24 * HOUR_MS);
 }
 
 function getOpenTicketAge(ticket, now = new Date()) {
