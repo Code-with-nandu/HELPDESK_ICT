@@ -20,8 +20,9 @@ export function ProjectManagementView({ projects, setProjects, users, orgs, depa
   const [formOpen,setFormOpen]=useState(false); const [editing,setEditing]=useState(null); const [form,setForm]=useState(emptyProject(currentUser)); const [selected,setSelected]=useState(null); const [saving,setSaving]=useState(false);
   const [locationSearch,setLocationSearch]=useState(""); const [showLocationDropdown,setShowLocationDropdown]=useState(false);
   const [teamSearch,setTeamSearch]=useState(""); const [showTeamDropdown,setShowTeamDropdown]=useState(false);
+  const [departmentPrompt,setDepartmentPrompt]=useState(false);
   const locationInputRef=useRef(null); const firstLocationOptionRef=useRef(null);
-  React.useEffect(()=>{ if(openCreate){setLocationSearch("");setShowLocationDropdown(false);setTeamSearch("");setShowTeamDropdown(false);setEditing(null);setForm(emptyProject(currentUser));setFormOpen(true);onCreateHandled?.();} },[openCreate,currentUser,onCreateHandled]);
+  React.useEffect(()=>{ if(openCreate){setLocationSearch("");setShowLocationDropdown(false);setTeamSearch("");setShowTeamDropdown(false);setDepartmentPrompt(false);setEditing(null);setForm(emptyProject(currentUser));setFormOpen(true);onCreateHandled?.();} },[openCreate,currentUser,onCreateHandled]);
   const accessible=useMemo(()=>allowedProjects(currentUser,projects),[currentUser,projects]);
   const visible=useMemo(()=>accessible.filter(p=>{
     const q=search.trim().toLowerCase();
@@ -29,15 +30,16 @@ export function ProjectManagementView({ projects, setProjects, users, orgs, depa
       (status==="All statuses"||projectStatus(p)===status) && (org==="All organizations"||p.org===org) && (department==="All departments"||p.department===department);
   }),[accessible,search,status,org,department]);
   const scopedDepartments=departments.filter(d=>!form.org||d.orgName===form.org);
+  const selectedDepartmentIsValid=!form.department||departments.some(d=>d.name===form.department&&d.orgName===form.org);
   const filteredLocationOptions=locations.filter(location=>location.name&&(!locationSearch||location.name.toLowerCase().includes(locationSearch.toLowerCase())));
   const allowed=["Admin","Super Admin","Manager"].includes(currentUser?.role);
   const selectedTeamMembers=(form.teamMembers||[]).map(id=>users.find(user=>String(id)===String(user.id))).filter(Boolean);
   const toggleTeamMember=user=>setForm(current=>{const memberIds=(current.teamMembers||[]).map(String);const id=String(user.id);return {...current,teamMembers:memberIds.includes(id)?memberIds.filter(memberId=>memberId!==id):[...memberIds,id]}});
   const selectLocation=location=>{setForm(current=>({...current,location:location.name}));setShowLocationDropdown(false);setLocationSearch("");locationInputRef.current?.blur();};
   const canAssignTeam=["Admin","Manager"].includes(currentUser?.role);
-  const beginCreate=()=>{setLocationSearch("");setShowLocationDropdown(false);setTeamSearch("");setShowTeamDropdown(false);setEditing(null);setForm(emptyProject(currentUser));setFormOpen(true);};
+  const beginCreate=()=>{setLocationSearch("");setShowLocationDropdown(false);setTeamSearch("");setShowTeamDropdown(false);setDepartmentPrompt(false);setEditing(null);setForm(emptyProject(currentUser));setFormOpen(true);};
   const beginEdit=p=>{setLocationSearch("");setShowLocationDropdown(false);setTeamSearch("");setShowTeamDropdown(false);setSelected(null);setEditing(p);const savedMembers=Array.isArray(p.assignees)?p.assignees:Array.isArray(p.teamMembers)?p.teamMembers:[];setForm({...emptyProject(currentUser),...p,projectCode:p.projectCode||p.id,projectManagerId:String(p.projectManagerId||users.find(u=>u.name===p.owner)?.id||""),expectedEndDate:p.dueDate?String(p.dueDate).slice(0,10):"",teamMembers:savedMembers.map(member=>String(typeof member==="object"?member.id:member)).filter(id=>id!=="undefined"&&id!=="null")});setFormOpen(true);};
-  const submit=async e=>{e.preventDefault();if(!form.title.trim()||!form.org){setCustomAlert({show:true,message:"Project name and organization are required.",type:"error"});return;}setSaving(true);try{
+  const submit=async e=>{e.preventDefault();if(!form.title.trim()||!form.org){setCustomAlert({show:true,message:"Project name and organization are required.",type:"error"});return;}if(!selectedDepartmentIsValid){setCustomAlert({show:true,message:"Select a department belonging to this organization.",type:"error"});return;}setSaving(true);try{
     const members=users.filter(u=>form.teamMembers.includes(String(u.id))).map(u=>({id:u.id,name:u.name,role:u.role}));
     const payload={...form,title:form.title.trim(),teamMembers:form.teamMembers,assignees:members,team:members,projectManagerId:form.projectManagerId?Number(form.projectManagerId):null,projectCode:form.projectCode.trim()||undefined};
     const response=editing?await axios.put(`${PROJECTS_API}/${editing.id}`,payload):await axios.post(PROJECTS_API,payload);
@@ -76,8 +78,8 @@ export function ProjectManagementView({ projects, setProjects, users, orgs, depa
           <label>{label("Project Status")}<select style={control} value={projectStatus(form)||"Planning"} onChange={e=>setForm({...form,status:e.target.value})}>{statuses.map(x=><option key={x}>{x}</option>)}</select></label>
         </div>
         <div className="project-form-column">
-          <label>{label("Organization",true)}<select required style={control} value={form.org||""} onChange={e=>setForm({...form,org:e.target.value,department:""})}><option value="">Select organization</option>{orgs.map(o=><option key={o.id} value={o.name}>{o.name}</option>)}</select></label>
-          <label>{label("Select Department")}<select style={control} value={form.department||""} onChange={e=>setForm({...form,department:e.target.value})}><option value="">Select department</option>{scopedDepartments.map(d=><option key={d.id} value={d.name}>{d.name}</option>)}</select></label>
+          <label>{label("Organization",true)}<select required style={control} value={form.org||""} onChange={e=>{setForm({...form,org:e.target.value,department:""});setDepartmentPrompt(false)}}><option value="">Select organization</option>{orgs.map(o=><option key={o.id} value={o.name}>{o.name}</option>)}</select></label>
+          <label>{label("Select Department")}<div onClick={()=>{if(!form.org)setDepartmentPrompt(true)}}><select disabled={!form.org} style={{...control,opacity:form.org?1:.62,cursor:form.org?"pointer":"not-allowed"}} value={form.department||""} onFocus={()=>setDepartmentPrompt(false)} onChange={e=>{const department=scopedDepartments.find(d=>d.name===e.target.value);setForm(current=>({...current,department:department?.name||""}));setDepartmentPrompt(false)}}><option value="">Select department</option>{scopedDepartments.filter(d=>d.orgName===form.org).map(d=><option key={d.id} value={d.name}>{d.name}</option>)}</select></div>{departmentPrompt&&!form.org&&<span role="alert" style={{display:"block",marginTop:5,color:"#b45309",fontSize:11,fontWeight:600}}>Select Organisation First</span>}</label>
           <label>{label("Location / Venue")}<div style={{position:"relative"}}>
             <input ref={locationInputRef} type="text" placeholder="Search location..." value={locationSearch || form.location || ""} onChange={e=>{setLocationSearch(e.target.value);setShowLocationDropdown(true)}} onFocus={()=>{setLocationSearch("");setShowLocationDropdown(true)}} onKeyDown={e=>{if(e.key==="ArrowDown"){e.preventDefault();firstLocationOptionRef.current?.focus()}}} style={control}/>
             {showLocationDropdown&&<><div style={{position:"fixed",inset:0,zIndex:199}} onClick={()=>{setShowLocationDropdown(false);setLocationSearch("")}}/><div style={{position:"absolute",top:"calc(100% + 3px)",left:0,right:0,background:"#fff",border:"1.5px solid #e2e8f0",borderRadius:8,zIndex:200,boxShadow:"0 4px 12px rgba(0,0,0,.1)",maxHeight:200,overflowY:"auto"}}>
